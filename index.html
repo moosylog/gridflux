@@ -101,6 +101,11 @@
         #tutor-hands-layer { position: absolute; inset: 0; pointer-events: none; z-index: 5; transition: 0.3s; } .hand-wrapper { position: absolute; width: 260px; opacity: 0.9; filter: drop-shadow(0 15px 15px rgba(0,0,0,0.6));} .gh-right .real-hand { transform: scaleX(-1); } .real-hand { width: 100%; height: auto; } .finger { transition: 0.1s; } .finger.active { fill: var(--c) !important; filter: brightness(1.2) drop-shadow(0 0 15px var(--c)); }
         
         /* Modern Clean Game Settings UI */
+        .ed-bar { display:flex; gap:15px; align-items:center; flex-wrap:wrap; } .ed-bar select { background:#08080a; color:var(--text); border:1px solid rgba(255,255,255,0.1); padding:10px 14px; font-family:'JetBrains Mono'; font-weight:700; border-radius:8px; } .ed-hint { color:#888; font-size:0.8rem; font-family:'JetBrains Mono'; flex:1; min-width:220px; }
+        #edBoardWrap { overflow:auto; background:#08080a; border-radius:8px; padding:12px; } #edBoard { position:relative; margin:0 auto; }
+        .ed-key { position:absolute; box-sizing:border-box; display:flex; align-items:center; justify-content:center; font-family:'JetBrains Mono'; font-weight:800; font-size:13px; border:2px solid var(--c); color:var(--c); background:var(--key-bg); border-radius:6px; cursor:grab; user-select:none; overflow:hidden; } .ed-key.round { border-radius:50%; } .ed-key.over { background:var(--c); color:#000; } .ed-key.drag { opacity:0.35; }
+        #edTray { display:flex; flex-wrap:wrap; gap:5px; max-height:92px; overflow:auto; } .ed-chip { min-width:34px; height:30px; padding:0 6px; display:flex; align-items:center; justify-content:center; box-sizing:border-box; background:rgba(255,255,255,0.08); border-radius:6px; font-family:'JetBrains Mono'; font-weight:700; font-size:12px; cursor:grab; user-select:none; }
+        .f-pinky { --c: var(--c-pinky); } .f-ring { --c: var(--c-ring); } .f-middle { --c: var(--c-middle); } .f-index { --c: var(--c-index); } .f-thumb { --c: var(--c-thumb); } .f-trackpad { --c: var(--c-trackpad); }
         #menuOverlay { position: absolute; inset: 0; background: rgba(0,0,0,0.85); backdrop-filter: blur(10px); z-index: 200; display: flex; flex-direction: column; align-items: center; justify-content: center; transition: opacity 0.3s; }
         .menu-panel { background: #111116; border-radius: 12px; padding: 40px; box-shadow: 0 20px 50px rgba(0,0,0,1); width: 90%; max-width: 580px; display: flex; flex-direction: column; gap: 20px; }
         .menu-panel h2 { margin: 0; text-align: center; font-size: 2rem; color: #fff; letter-spacing: 2px; text-shadow: 0 0 20px rgba(255,255,255,0.2); }
@@ -176,6 +181,7 @@
                         <option value="ansi60">ANSI 60%</option>
                         <option value="corne">Corne</option>
                         <option value="glove80">Glove80</option>
+                        <option value="orca">Orca Echo</option>
                         <option value="go60" selected>Go60</option>
                         <option value="voyager">Voyager</option>
                     </select>
@@ -190,8 +196,9 @@
                         <option value="omni">Target Scope: Omni-Nav (Trackpads & Thumbs)</option>
                     </select>
                     
+                    <button class="btn-secondary" style="grid-column: span 2;" onclick="edOpen()">⌨️ KEYBOARD &amp; KEY ORDER (DRAG &amp; DROP)</button>
                     <div class="upload-row">
-                        <label for="jsonUpload" class="btn-secondary" id="lblUpload">📁 LOAD LAYOUT EDITOR JSON</label>
+                        <label for="jsonUpload" class="btn-secondary" id="lblUpload">📁 MOERGO LAYOUT JSON</label>
                         <input type="file" id="jsonUpload" accept=".json" style="display: none;" onchange="handleJsonUpload(event)">
                         <button class="btn-secondary danger" onclick="handleHwChange(true)">Reset Defaults</button>
                     </div>
@@ -215,6 +222,19 @@
                     <button id="btnRestart" class="btn-secondary danger" onclick="startGame(true)" style="display:none;">RESTART GAME</button>
                 </div>
             </div>
+        <div id="edPanel" class="menu-panel" style="display:none; max-width:1100px;">
+            <h2>KEYBOARD &amp; KEY ORDER</h2>
+            <div class="ed-bar">
+                <select id="edHw" onchange="document.getElementById('hwSelect').value=this.value; handleHwChange(false)"></select>
+                <span class="ed-hint">Drag a key onto another to swap them. Drag from the tray to overwrite a key. Saved automatically.</span>
+            </div>
+            <div id="edBoardWrap"><div id="edBoard"></div></div>
+            <div id="edTray"></div>
+            <div class="menu-actions" style="flex-direction:row; gap:10px;">
+                <button class="btn-secondary danger" onclick="if(confirm('Reset this board to its default key order?')) handleHwChange(true)">Reset this board</button>
+                <button class="btn-primary" style="width:auto; flex:2;" onclick="edClose()">DONE</button>
+            </div>
+        </div>
         </div>
         
         <div class="keyboard-stage" id="stage">
@@ -228,6 +248,7 @@
     <script>
         // --- Settings Manager ---
 // --- Bulletproof Settings Manager for iFrames ---
+        let savedLayouts = {}, curHw = 'go60';   // one saved key order per board
         const SettingsManager = {
             save: function() {
                 try {
@@ -236,6 +257,7 @@
                         diff: document.getElementById('diffSelect').value,
                         scope: document.getElementById('scopeSelect').value,
                         customLayout: document.getElementById('customLayoutStr').value,
+                        layouts: (savedLayouts[curHw] = document.getElementById('customLayoutStr').value, savedLayouts),
                         solid: document.getElementById('solidToggle').checked,
                         hands: document.getElementById('handsToggle').checked,
                         showKb: document.getElementById('showKbToggle').checked
@@ -255,6 +277,8 @@
                     if (settings.scope) document.getElementById('scopeSelect').value = settings.scope;
                     if (settings.customLayout) document.getElementById('customLayoutStr').value = settings.customLayout;
                     else document.getElementById('customLayoutStr').value = TEMPLATES[document.getElementById('hwSelect').value] || '';
+                    if (settings.layouts && typeof settings.layouts === 'object') savedLayouts = settings.layouts;
+                    curHw = document.getElementById('hwSelect').value;
                     if (settings.solid !== undefined) document.getElementById('solidToggle').checked = settings.solid;
                     if (settings.hands !== undefined) document.getElementById('handsToggle').checked = settings.hands;
                     if (settings.showKb !== undefined) document.getElementById('showKbToggle').checked = settings.showKb;
@@ -268,8 +292,9 @@
 
         const GEO={
         ansi60:[{x:0,y:0},{x:1,y:0},{x:2,y:0},{x:3,y:0},{x:4,y:0},{x:5,y:0},{x:6,y:0},{x:7,y:0},{x:8,y:0},{x:9,y:0},{x:10,y:0},{x:11,y:0},{x:12,y:0},{x:13,y:0,w:2},{x:0,y:1,w:1.5},{x:1.5,y:1},{x:2.5,y:1},{x:3.5,y:1},{x:4.5,y:1},{x:5.5,y:1},{x:6.5,y:1},{x:7.5,y:1},{x:8.5,y:1},{x:9.5,y:1},{x:10.5,y:1},{x:11.5,y:1},{x:12.5,y:1},{x:13.5,y:1,w:1.5},{x:0,y:2,w:1.75},{x:1.75,y:2},{x:2.75,y:2},{x:3.75,y:2},{x:4.75,y:2},{x:5.75,y:2},{x:6.75,y:2},{x:7.75,y:2},{x:8.75,y:2},{x:9.75,y:2},{x:10.75,y:2},{x:11.75,y:2},{x:12.75,y:2,w:2.25},{x:0,y:3,w:2.25},{x:2.25,y:3},{x:3.25,y:3},{x:4.25,y:3},{x:5.25,y:3},{x:6.25,y:3},{x:7.25,y:3},{x:8.25,y:3},{x:9.25,y:3},{x:10.25,y:3},{x:11.25,y:3},{x:12.25,y:3,w:2.75},{x:0,y:4,w:1.25},{x:1.25,y:4,w:1.25},{x:2.5,y:4,w:1.25},{x:3.75,y:4,w:6.25},{x:10,y:4,w:1.25},{x:11.25,y:4,w:1.25},{x:12.5,y:4,w:1.25},{x:13.75,y:4,w:1.25}],
-        go60:[{x:0,y:0.9},{x:1,y:0.9},{x:2,y:0.25},{x:3,y:0},{x:4,y:0.15},{x:5,y:0.25},{x:11,y:0.25},{x:12,y:0.15},{x:13,y:0},{x:14,y:0.25},{x:15,y:0.9},{x:16,y:0.9},{x:0,y:1.9},{x:1,y:1.9},{x:2,y:1.25},{x:3,y:1},{x:4,y:1.15},{x:5,y:1.25},{x:11,y:1.25},{x:12,y:1.15},{x:13,y:1},{x:14,y:1.25},{x:15,y:1.9},{x:16,y:1.9},{x:0,y:2.9},{x:1,y:2.9},{x:2,y:2.25},{x:3,y:2},{x:4,y:2.15},{x:5,y:2.25},{x:11,y:2.25},{x:12,y:2.15},{x:13,y:2},{x:14,y:2.25},{x:15,y:2.9},{x:16,y:2.9},{x:0,y:3.9},{x:1,y:3.9},{x:2,y:3.25},{x:3,y:3},{x:4,y:3.15},{x:5,y:3.25},{x:11,y:3.25},{x:12,y:3.15},{x:13,y:3},{x:14,y:3.25},{x:15,y:3.9},{x:16,y:3.9},{x:2,y:4.25},{x:3,y:4},{x:4,y:4.15},{x:12,y:4.15},{x:13,y:4},{x:14,y:4.25},{x:4,y:4.25,r:15,rx:4.5,ry:9},{x:4,y:4.25,r:30,rx:4.5,ry:9},{x:4,y:4.25,r:45,rx:4.5,ry:9},{x:12,y:4.25,r:-45,rx:12.5,ry:9},{x:12,y:4.25,r:-30,rx:12.5,ry:9},{x:12,y:4.25,r:-15,rx:12.5,ry:9},{x:6.5,y:2.2,w:1.8,h:1.8,isRound:1},{x:8.7,y:2.2,w:1.8,h:1.8,isRound:1}], 
+        go60:[{x:0,y:0.82,f:'p'},{x:1.07,y:0.82,f:'p'},{x:2.18,y:0.18,f:'r'},{x:3.29,y:0,f:'m'},{x:4.43,y:0.17,f:'i'},{x:5.49,y:0.26,f:'i'},{x:13.47,y:0.26,f:'i'},{x:14.53,y:0.17,f:'i'},{x:15.67,y:0,f:'m'},{x:16.78,y:0.18,f:'r'},{x:17.89,y:0.82,f:'p'},{x:18.96,y:0.82,f:'p'},{x:0,y:1.82,f:'p'},{x:1.07,y:1.82,f:'p'},{x:2.18,y:1.18,f:'r'},{x:3.29,y:1,f:'m'},{x:4.43,y:1.17,f:'i'},{x:5.49,y:1.26,f:'i'},{x:13.47,y:1.26,f:'i'},{x:14.53,y:1.17,f:'i'},{x:15.67,y:1,f:'m'},{x:16.78,y:1.18,f:'r'},{x:17.89,y:1.82,f:'p'},{x:18.96,y:1.82,f:'p'},{x:0,y:2.82,f:'p'},{x:1.07,y:2.82,f:'p'},{x:2.18,y:2.18,f:'r'},{x:3.29,y:2,f:'m'},{x:4.43,y:2.17,f:'i'},{x:5.49,y:2.26,f:'i'},{x:13.47,y:2.26,f:'i'},{x:14.53,y:2.17,f:'i'},{x:15.67,y:2,f:'m'},{x:16.78,y:2.18,f:'r'},{x:17.89,y:2.82,f:'p'},{x:18.96,y:2.82,f:'p'},{x:0,y:3.82,f:'p'},{x:1.07,y:3.82,f:'p'},{x:2.18,y:3.18,f:'r'},{x:3.29,y:3,f:'m'},{x:4.43,y:3.17,f:'i'},{x:5.49,y:3.26,f:'i'},{x:13.47,y:3.26,f:'i'},{x:14.53,y:3.17,f:'i'},{x:15.67,y:3,f:'m'},{x:16.78,y:3.18,f:'r'},{x:17.89,y:3.82,f:'p'},{x:18.96,y:3.82,f:'p'},{x:2.18,y:4.18,f:'r'},{x:3.29,y:4,f:'m'},{x:4.43,y:4.17,f:'i'},{x:14.53,y:4.17,f:'i'},{x:15.67,y:4,f:'m'},{x:16.78,y:4.18,f:'r'},{x:5.58,y:4.42,r:14,rx:6.08,ry:4.92,f:'t'},{x:6.65,y:4.82,r:29,rx:7.15,ry:5.32,f:'t'},{x:7.56,y:5.47,r:43,rx:8.06,ry:5.97,f:'t'},{x:11.4,y:5.47,r:-43,rx:11.9,ry:5.97,f:'t'},{x:12.31,y:4.82,r:-29,rx:12.81,ry:5.32,f:'t'},{x:13.38,y:4.42,r:-14,rx:13.88,ry:4.92,f:'t'},{x:6.89,y:1.84,w:2.74,h:2.74,isRound:1},{x:10.33,y:1.84,w:2.74,h:2.74,isRound:1}],
         glove80:[{x:0,y:0.5},{x:1,y:0.5},{x:2,y:0},{x:3,y:0},{x:4,y:0},{x:13,y:0},{x:14,y:0},{x:15,y:0},{x:16,y:0.5},{x:17,y:0.5},{x:0,y:1.5},{x:1,y:1.5},{x:2,y:1},{x:3,y:1},{x:4,y:1},{x:5,y:1},{x:12,y:1},{x:13,y:1},{x:14,y:1},{x:15,y:1},{x:16,y:1.5},{x:17,y:1.5},{x:0,y:2.5},{x:1,y:2.5},{x:2,y:2},{x:3,y:2},{x:4,y:2},{x:5,y:2},{x:12,y:2},{x:13,y:2},{x:14,y:2},{x:15,y:2},{x:16,y:2.5},{x:17,y:2.5},{x:0,y:3.5},{x:1,y:3.5},{x:2,y:3},{x:3,y:3},{x:4,y:3},{x:5,y:3},{x:12,y:3},{x:13,y:3},{x:14,y:3},{x:15,y:3},{x:16,y:3.5},{x:17,y:3.5},{x:0,y:4.5},{x:1,y:4.5},{x:2,y:4},{x:3,y:4},{x:4,y:4},{x:5,y:4},{x:6.4,y:4,r:20,rx:4,ry:4},{x:7.8,y:3.3,r:30,rx:4,ry:3.3},{x:10.1,y:1.5,r:45,rx:4,ry:1.5},{x:7,y:1.5,r:-45,rx:14,ry:1.5},{x:9.3,y:3.3,r:-30,rx:14,ry:3.3},{x:10.7,y:4,r:-20,rx:14,ry:4},{x:12,y:4},{x:13,y:4},{x:14,y:4},{x:15,y:4},{x:16,y:4.5},{x:17,y:4.5},{x:0,y:5.5},{x:1,y:5.5},{x:2,y:5},{x:3,y:5},{x:4,y:5},{x:5.3,y:5.4,r:15,rx:4,ry:5.4},{x:6.6,y:5,r:25,rx:4,ry:5},{x:9,y:3.2,r:45,rx:4,ry:3.2},{x:8,y:3.2,r:-45,rx:14,ry:3.2},{x:10.4,y:5,r:-25,rx:14,ry:5},{x:11.7,y:5.4,r:-15,rx:14,ry:5.4},{x:13,y:5},{x:14,y:5},{x:15,y:5},{x:16,y:5.5},{x:17,y:5.5}],
+        orca:[{x:0,y:0.375,f:'p'},{x:1,y:0.375,f:'p'},{x:2,y:0.125,f:'r'},{x:3,y:0,f:'m'},{x:4,y:0.125,f:'i'},{x:5,y:0.25,f:'i'},{x:10.5,y:0.25,f:'i'},{x:11.5,y:0.125,f:'i'},{x:12.5,y:0,f:'m'},{x:13.5,y:0.125,f:'r'},{x:14.5,y:0.375,f:'p'},{x:15.5,y:0.375,f:'p'},{x:0,y:1.375,f:'p'},{x:1,y:1.375,f:'p'},{x:2,y:1.125,f:'r'},{x:3,y:1,f:'m'},{x:4,y:1.125,f:'i'},{x:5,y:1.25,f:'i'},{x:10.5,y:1.25,f:'i'},{x:11.5,y:1.125,f:'i'},{x:12.5,y:1,f:'m'},{x:13.5,y:1.125,f:'r'},{x:14.5,y:1.375,f:'p'},{x:15.5,y:1.375,f:'p'},{x:0,y:2.375,f:'p'},{x:1,y:2.375,f:'p'},{x:2,y:2.125,f:'r'},{x:3,y:2,f:'m'},{x:4,y:2.125,f:'i'},{x:5,y:2.25,f:'i'},{x:6,y:2.5,f:'i'},{x:9.5,y:2.5,f:'i'},{x:10.5,y:2.25,f:'i'},{x:11.5,y:2.125,f:'i'},{x:12.5,y:2,f:'m'},{x:13.5,y:2.125,f:'r'},{x:14.5,y:2.375,f:'p'},{x:15.5,y:2.375,f:'p'},{x:0,y:3.375,f:'p'},{x:1,y:3.375,f:'p'},{x:2,y:3.125,f:'r'},{x:3,y:3.125,f:'t'},{x:4,y:3.25,f:'t'},{x:5.2,y:3.6,r:25,rx:5.2,ry:3.6,f:'t'},{x:11.5,y:3.125,f:'t'},{x:12.5,y:3.125,f:'t'},{x:13.5,y:3.375,f:'r'},{x:14.5,y:3.375,f:'p'},{x:15.5,y:3.375,f:'p'}],
         corne:[{x:0,y:0.375},{x:1,y:0.375},{x:2,y:0.125},{x:3,y:0},{x:4,y:0.125},{x:5,y:0.25},{x:9,y:0.25},{x:10,y:0.125},{x:11,y:0},{x:12,y:0.125},{x:13,y:0.375},{x:14,y:0.375},{x:0,y:1.375},{x:1,y:1.375},{x:2,y:1.125},{x:3,y:1},{x:4,y:1.125},{x:5,y:1.25},{x:9,y:1.25},{x:10,y:1.125},{x:11,y:1},{x:12,y:1.125},{x:13,y:1.375},{x:14,y:1.375},{x:0,y:2.375},{x:1,y:2.375},{x:2,y:2.125},{x:3,y:2},{x:4,y:2.125},{x:5,y:2.25},{x:9,y:2.25},{x:10,y:2.125},{x:11,y:2},{x:12,y:2.125},{x:13,y:2.375},{x:14,y:2.375},{x:3.5,y:3.158},{x:4.6,y:3.305,r:15,rx:5.1,ry:3.805},{x:5.77,y:3.255,h:1.5,r:30,rx:6.27,ry:4.005},{x:8.23,y:3.255,h:1.5,r:-30,rx:8.73,ry:4.005},{x:9.4,y:3.305,r:-15,rx:9.9,ry:3.805},{x:10.5,y:3.158}],
         voyager:[{x:0,y:0.8},{x:1,y:0.8},{x:2,y:0.6},{x:3,y:0.4},{x:4,y:0.7},{x:5,y:0.9},{x:9.5,y:0.9},{x:10.5,y:0.7},{x:11.5,y:0.4},{x:12.5,y:0.6},{x:13.5,y:0.8},{x:14.5,y:0.8},{x:0,y:1.8},{x:1,y:1.8},{x:2,y:1.6},{x:3,y:1.4},{x:4,y:1.7},{x:5,y:1.9},{x:9.5,y:1.9},{x:10.5,y:1.7},{x:11.5,y:1.4},{x:12.5,y:1.6},{x:13.5,y:1.8},{x:14.5,y:1.8},{x:0,y:2.8},{x:1,y:2.8},{x:2,y:2.6},{x:3,y:2.4},{x:4,y:2.7},{x:5,y:2.9},{x:9.5,y:2.9},{x:10.5,y:2.7},{x:11.5,y:2.4},{x:12.5,y:2.6},{x:13.5,y:2.8},{x:14.5,y:2.8},{x:0,y:3.8},{x:1,y:3.8},{x:2,y:3.6},{x:3,y:3.4},{x:4,y:3.7},{x:5,y:3.9},{x:9.5,y:3.9},{x:10.5,y:3.7},{x:11.5,y:3.4},{x:12.5,y:3.6},{x:13.5,y:3.8},{x:14.5,y:3.8},{x:3.3,y:4.3,r:30,rx:3.2,ry:8.4},{x:3.3,y:4.3,r:30,rx:2.5,ry:10.2,h:1.4},{x:11.2,y:4.3,r:-30,rx:13.0,ry:10.2,h:1.4},{x:11.2,y:4.3,r:-30,rx:12.3,ry:8.4}]
         };
@@ -278,6 +303,7 @@
         ansi60: "ESC,N1, N2, N3, N4, N5, N6, N7, N8, N9, N0, MINUS, EQUAL, BSPC, TAB, Q, W, E, R, T, Y, U, I, O, P, LBKT, RBKT, BSLH, CAPS, A, S, D, F, G, H, J, K, L, SEMI, SQT, RET, LSHFT, Z, X, C, V, B, N, M, COMMA, DOT, FSLH, RSHFT, LCTRL, LGUI, LALT, SPC, RALT, RGUI, MENU, RCTRL",
         go60:"EQUAL, N1, N2, N3, N4, N5, N6, N7, N8, N9, N0, MINUS,\nTAB, Q, W, E, R, T, Y, U, I, O, P, BSLH,\nESC, A, S, D, F, G, H, J, K, L, SEMI, SQT,\nMAGIC, Z, X, C, V, B, N, M, COMMA, DOT, FSLH, MO1,\nGRAVE, DEL, BSPC, LGUI, LBKT, RBKT,\nMO2, LSHFT, LCTRL, LALT, SPC, RET,\nSCROLL, MOVE", 
         glove80:"F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, EQUAL, N1, N2, N3, N4, N5, N6, N7, N8, N9, N0, MINUS, \nTAB, Q, W, E, R, T, Y, U, I, O, P, BSLH, ESC, A, S, D, F, G, H, J, K, L, SEMI, SQT, GRAVE, Z, X, C, V, B, LSHFT, LCTRL, LOWER, LGUI, RCTRL, RSHFT, N, M, COMMA, DOT, FSLH, PG_UP, MAGIC, HOME, END, LEFT, RIGHT, BSPC, DEL, LALT, RALT, RET, SPC, UP, DOWN, LBKT, RBKT, PG_DN",
+        orca:"ESC, Q, W, E, R, T, Y, U, I, O, P, BSPC, TAB, A, S, D, F, G, H, J, K, L, SEMI, RET, LSHFT, Z, X, C, V, B, CAPS, B, N, M, COMMA, DOT, FSLH, MINUS, LCTRL, LALT, LGUI, FN2, FN1, SPC, SPC, M1, M2, M3, M4",
         corne:"TAB, Q, W, E, R, T, Y, U, I, O, P, BSPC, LCTRL, A, S, D, F, G, H, J, K, L, SEMI, SQT, LSHFT, Z, X, C, V, B, N, M, COMMA, DOT, FSLH, ESC, LGUI, LOWER, SPC, RET, RAISE, RALT",
         voyager:"EQUAL, N1, N2, N3, N4, N5, N6, N7, N8, N9, N0, MINUS, TAB, Q, W, E, R, T, Y, U, I, O, P, BSLH, CAPS, A, S, D, F, G, H, J, K, L, SEMI, SQT, LSHFT, Z, X, C, V, B, N, M, COMMA, DOT, FSLH, RSHFT, SPC, BSPC, RET, SPC"
         };
@@ -343,15 +369,50 @@
         function handleHwChange(init = false) {
             const hw = document.getElementById('hwSelect').value;
             const txt = document.getElementById('customLayoutStr');
-            
-            // Only overwrite layout if initial load, explicitly resetting, or it currently matches a known default
-            const tokenCount = txt.value.split(',').length;
-            if(init || tokenCount !== GEO[hw].length || txt.value === TEMPLATES['go60'] || txt.value === TEMPLATES['ansi60'] || txt.value === TEMPLATES['corne'] || txt.value === TEMPLATES['glove80'] || txt.value === TEMPLATES['voyager'] || txt.value.trim() === '') {
-                txt.value = TEMPLATES[hw];
-            }
-            
+            if (curHw !== hw && txt.value.trim()) savedLayouts[curHw] = txt.value;   // remember the board we are leaving
+            if (init) delete savedLayouts[hw];                                        // Reset Defaults
+            const saved = savedLayouts[hw];
+            txt.value = (saved && saved.split(',').length === GEO[hw].length) ? saved : TEMPLATES[hw];
+            curHw = hw;
             buildKeyboard();
             SettingsManager.save();
+            if (document.getElementById('edPanel').style.display !== 'none') edRender();
+        }
+
+
+        // --- Keyboard & key order editor (drag and drop, saved with the other settings) ---
+        const ED_S = 40, ED_TRAY = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].concat([...'0123456789'].map(n => 'N' + n), ['COMMA','DOT','SEMI','SQT','FSLH','BSLH','MINUS','EQUAL','LBKT','RBKT','GRAVE','SPC','BSPC','RET','DEL','TAB','ESC','LSHFT','RSHFT','LCTRL','LALT','LGUI','CAPS','UP','DOWN','LEFT','RIGHT','HOME','END','PG_UP','PG_DN','MAGIC','SCROLL','MOVE','NONE']);
+        let edDrag = null;
+        function edLayout() { return document.getElementById('customLayoutStr').value.split(',').map(s => canonKey(s)); }
+        function edCommit(arr) { document.getElementById('customLayoutStr').value = arr.join(', '); buildKeyboard(); SettingsManager.save(); edRender(); }
+        function edOpen() {
+            const sel = document.getElementById('edHw'); sel.innerHTML = document.getElementById('hwSelect').innerHTML; sel.value = document.getElementById('hwSelect').value;
+            document.querySelector('.menu-panel').style.display = 'none'; document.getElementById('edPanel').style.display = 'flex';
+            const tray = document.getElementById('edTray'); tray.innerHTML = '';
+            ED_TRAY.forEach(t => { const c = document.createElement('div'); c.className = 'ed-chip'; c.draggable = true; c.innerText = symbolMap[t] || (t === 'NONE' ? '∅' : t); c.ondragstart = e => { edDrag = { tok: t }; e.dataTransfer.setData('text/plain', t); }; tray.appendChild(c); });
+            edRender();
+        }
+        function edClose() { document.getElementById('edPanel').style.display = 'none'; document.querySelector('.menu-panel').style.display = 'flex'; }
+        function edRender() {
+            const hw = document.getElementById('hwSelect').value, geo = GEO[hw], lay = edLayout(), board = document.getElementById('edBoard');
+            let mx = 0, my = 0; geo.forEach(k => { mx = Math.max(mx, k.x + (k.w || 1)); my = Math.max(my, k.y + (k.h || 1)); });
+            board.style.width = (mx + 1) * ED_S + 'px'; board.style.height = (my + 1.2) * ED_S + 'px'; board.innerHTML = '';
+            geo.forEach((k, i) => {
+                const d = document.createElement('div'), t = lay[i] || 'NONE';
+                d.className = 'ed-key ' + getFingerClass(k, hw) + (k.isRound ? ' round' : '');
+                d.style.cssText = `left:${k.x * ED_S}px;top:${k.y * ED_S}px;width:${(k.w || 1) * ED_S - 4}px;height:${(k.h || 1) * ED_S - 4}px;` + (k.r ? `transform-origin:${(k.rx - k.x) * ED_S}px ${(k.ry - k.y) * ED_S}px;transform:rotate(${k.r}deg);` : '');
+                d.innerText = t === 'NONE' ? '' : (symbolMap[t] || t); d.title = t; d.draggable = true;
+                d.ondragstart = e => { edDrag = { idx: i }; d.classList.add('drag'); e.dataTransfer.setData('text/plain', t); };
+                d.ondragend = () => d.classList.remove('drag');
+                d.ondragover = e => { e.preventDefault(); d.classList.add('over'); };
+                d.ondragleave = () => d.classList.remove('over');
+                d.ondrop = e => {
+                    e.preventDefault(); if (!edDrag) return; const a = edLayout();
+                    if (edDrag.idx !== undefined) { const tmp = a[i]; a[i] = a[edDrag.idx]; a[edDrag.idx] = tmp; } else a[i] = edDrag.tok;
+                    edDrag = null; edCommit(a);
+                };
+                board.appendChild(d);
+            });
         }
 
         function toggleAccordion() {
@@ -456,7 +517,7 @@
                         ['glove80','go60','corne','voyager'].forEach(h => { if (!hwGuess && kb.includes(h)) hwGuess = h; });
                     }
                     if (!hwGuess) hwGuess = base.length === 80 ? 'glove80' : (base.length === 60 || base.length === 62) ? 'go60' : null;  // MoErgo layers are exactly 80 / 60 long
-                    if (hwGuess) sel.value = hwGuess;
+                    if (hwGuess && hwGuess !== sel.value) { savedLayouts[curHw] = document.getElementById('customLayoutStr').value; sel.value = hwGuess; curHw = hwGuess; }
 
                     const hw = sel.value, limit = GEO[hw].length;
                     let arr = base.slice(0, limit).map(k => extractKeycode(k));
@@ -468,13 +529,14 @@
 
                     const lbl = document.getElementById('lblUpload');
                     lbl.innerText = "✅ " + hw.toUpperCase() + " LOADED!"; lbl.style.color = "var(--c-index)"; lbl.style.borderColor = "var(--c-index)";
-                    setTimeout(() => { lbl.innerText = "📁 LOAD LAYOUT EDITOR JSON"; lbl.style.color = ""; lbl.style.borderColor = ""; }, 3000);
+                    setTimeout(() => { lbl.innerText = "📁 MOERGO LAYOUT JSON"; lbl.style.color = ""; lbl.style.borderColor = ""; }, 3000);
                 } catch(err) { alert("Could not load layout: " + (err && err.message ? err.message : "invalid JSON.")); }
             }; reader.readAsText(file); e.target.value = '';
         }
 
         function getFingerClass(k, hw) {
             if(k.isRound) return 'f-trackpad';
+            if(k.f) return 'f-'+({p:'pinky',r:'ring',m:'middle',i:'index',t:'thumb'})[k.f];
             if(k.r !== undefined) return 'f-thumb';
             let x = k.x, y = k.y;
             if (hw === 'ansi60') {
@@ -523,10 +585,12 @@
                 }
                 
                 if(!inTxt) { wrap.classList.add('out-of-scope'); cap.classList.add('is-blank'); } else { cap.innerText = dc; if(dc.length===1 && !k.isRound) cap.classList.add('single-char'); }
+                if(inDrop && domKeys[dl.toLowerCase()]) inDrop = false;   // same legend on two keys (e.g. both B keys): first one is the target
                 if(inDrop) { let lk = dl.toLowerCase(); domKeys[lk] = { el: wrap, top: k.y*U, left: k.x*U, fc: fc, isL: ((k.r !== undefined && k.rx !== undefined) ? k.rx : k.x) < (max_x/2), dc: dc }; currentLevelAlphabet.push(lk); }
                 wrap.appendChild(cap); stage.appendChild(wrap);
             });
 
+            fitStage();
             if (hw === 'ansi60') {
                 document.getElementById('gh-left').style.left = '150px';
                 document.getElementById('gh-right').style.right = '150px';
@@ -537,6 +601,12 @@
                 document.getElementById('gh-left').style.bottom = document.getElementById('gh-right').style.bottom = hw === 'glove80' ? '-110px' : '-60px';
             }
         }
+
+        function fitStage() {   // wide boards (new Go60 is ~1400px) shrink to the window instead of being clipped
+            const avail = document.getElementById('main-area').clientWidth - 30, w = parseFloat(stage.style.width) || avail;
+            stage.style.zoom = w > avail && avail > 200 ? (avail / w).toFixed(3) : '';
+        }
+        window.addEventListener('resize', fitStage);
 
         function startGame(reboot = false) {
             document.querySelector('.menu-grid').style.display = 'grid';
@@ -1169,6 +1239,7 @@
             if (rk === 'enter') {
                 // Prevent capturing enter if user is manually typing layout config
                 if (document.activeElement && document.activeElement.id === 'customLayoutStr') return;
+                if (document.getElementById('edPanel').style.display !== 'none') return;
                 
                 const overlay = document.getElementById('menuOverlay');
                 if (overlay.style.display !== 'none') {
