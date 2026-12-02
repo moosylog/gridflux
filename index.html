@@ -345,14 +345,41 @@
         const extremeEffects = ['extreme-shake', 'spin', 'invert', 'blur', 'zoom', 'funny-msg', 'fisheye', 'pulse', 'scrambled-letters', 'fake-letters'];
         const testEffectsList = ['none', ...normalEffects, ...extremeEffects];
 
+        // --- Startup switch: ?kb=voyager (also ?keyboard= / ?hw=) picks the board at launch ---
+        const KB_ALIASES = {
+            ansi60:  ['ansi60', 'ansi', '60', '60percent'],
+            corne:   ['corne', 'crkbd', 'corne42', 'corne42key'],
+            glove80: ['glove80', 'glove'],
+            orca:    ['orca', 'orcaecho', 'echo'],
+            go60:    ['go60', 'go'],
+            voyager: ['voyager', 'zsavoyager', 'zsa']
+        };
+        function getStartupKeyboard() {
+            try {
+                const q = new URLSearchParams(window.location.search);
+                const raw = q.get('kb') || q.get('keyboard') || q.get('hw');
+                if (!raw) return null;
+                const norm = raw.toLowerCase().replace(/[^a-z0-9]/g, '');
+                for (const id in KB_ALIASES) if (KB_ALIASES[id].includes(norm)) return id;
+                console.warn('GridFlux: unknown keyboard "' + raw + '" in startup switch. Valid: ' + Object.keys(KB_ALIASES).join(', '));
+            } catch (e) { /* no URL access (sandboxed embed): ignore the switch */ }
+            return null;
+        }
+
         window.onload = () => {
             const hasSettings = SettingsManager.load();
-            
-            if (!hasSettings) {
+            const startHw = getStartupKeyboard();   // overrides the saved/default board when present
+
+            if (startHw) {
+                document.getElementById('hwSelect').value = startHw;
+                handleHwChange(false);   // keeps any saved key order for that board, saves the new selection
+            } else if (!hasSettings) {
                 handleHwChange(true); // First time user: load defaults
             } else {
                 buildKeyboard(); // Returning user: build their saved setup
-                
+            }
+
+            if (hasSettings) {
                 // Sync visual toggles with the newly loaded saved state
                 toggleSolidMode();
                 toggleHandsMode();

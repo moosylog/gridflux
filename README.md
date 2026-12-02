@@ -89,8 +89,31 @@ The result:
 * MoErgo Glove80  
 * MoErgo Go60  
 * ZSA Voyager  
+* Orca Echo  
 * Corne (42-key)  
 * Standard ANSI 60% keyboards  
+
+---
+
+## 🔌 Startup Switch: Launch Straight Into Your Keyboard
+
+Add `?kb=<keyboard>` to the URL and GridFlux opens with that board already selected. Bookmark it once and skip the dropdown.
+
+| Keyboard | Launch link | `kb` value |
+|---|---|---|
+| MoErgo Glove80 | [`?kb=glove80`](https://moosylog.github.io/gridflux/?kb=glove80) | `glove80` |
+| MoErgo Go60 | [`?kb=go60`](https://moosylog.github.io/gridflux/?kb=go60) | `go60` |
+| ZSA Voyager | [`?kb=voyager`](https://moosylog.github.io/gridflux/?kb=voyager) | `voyager` |
+| Orca Echo | [`?kb=orca`](https://moosylog.github.io/gridflux/?kb=orca) | `orca` (or `orcaecho`, `echo`) |
+| Corne (42-key) | [`?kb=corne`](https://moosylog.github.io/gridflux/?kb=corne) | `corne` |
+| ANSI 60% | [`?kb=ansi60`](https://moosylog.github.io/gridflux/?kb=ansi60) | `ansi60` |
+
+- **Case and punctuation don't matter:** `?kb=Orca-Echo` works the same as `?kb=orca`.
+- **Also accepted:** `?keyboard=` and `?hw=` are aliases for `?kb=`.
+- **It overrides your saved board:** the switch wins over whatever you used last, and your custom key order for each board is kept.
+- **It is remembered:** like picking a board in the menu, the switch is saved, so opening the plain URL afterwards starts on the same keyboard.
+- **Unknown values are ignored:** GridFlux falls back to your saved (or default) board and logs the valid names to the browser console.
+- **Running locally:** open `index.html?kb=voyager` in your browser the same way.
 
 ---
 
@@ -107,7 +130,7 @@ Upload your own JSON layout configuration:
 ## 🕹️ Quick Start
 
 - Open the game.  
-- Select your hardware.  
+- Select your hardware (or launch with a [startup switch](#-startup-switch-launch-straight-into-your-keyboard) like `?kb=voyager`).  
 - Place your hands on the home row.  
 - Watch the colors. Trust your fingers.  
 
